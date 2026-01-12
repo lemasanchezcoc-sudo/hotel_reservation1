@@ -1,7 +1,7 @@
 <?php
 // Simple PDO connection helper. Update credentials if needed.
 $dbHost = getenv('DB_HOST') ?: 'localhost';
-$dbName = getenv('DB_NAME') ?: 'hotel_reservation';
+$dbName = getenv('DB_NAME') ?: 'hotel_reservation1';
 $dbUser = getenv('DB_USER') ?: 'root';
 $dbPass = getenv('DB_PASS') ?: '';
 

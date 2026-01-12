@@ -1,11 +1,7 @@
 <?php
-
 // --- NAVIGATION FUNCTIONS ---
-
 if (!function_exists('redirect')) {
     function redirect($url) {
-        // If the URL starts with '/', prepend the project folder (BASE_PATH)
-        // This fixes the "Not Found" errors automatically
         if (defined('BASE_PATH') && strpos($url, '/') === 0) {
             $url = BASE_PATH . $url;
         }
@@ -14,18 +10,11 @@ if (!function_exists('redirect')) {
     }
 }
 
-// --- FLASH MESSAGE FUNCTIONS ---
-
+// --- SMART FLASH MESSAGE FUNCTIONS ---
 if (!function_exists('set_flash')) {
     function set_flash($key, $message) {
         if (session_status() === PHP_SESSION_NONE) session_start();
         $_SESSION['flash'][$key] = $message;
-    }
-}
-
-if (!function_exists('flash')) {
-    function flash($key, $message) {
-        set_flash($key, $message);
     }
 }
 
@@ -41,8 +30,21 @@ if (!function_exists('get_flash')) {
     }
 }
 
-// --- SECURITY & USER FUNCTIONS ---
+/**
+ * FIXED: The "Smart" Flash function
+ * Call with 2 args to SET: flash('message', 'Saved!')
+ * Call with 1 arg to GET:  flash('message')
+ */
+if (!function_exists('flash')) {
+    function flash($key, $message = null) {
+        if ($message === null) {
+            return get_flash($key);
+        }
+        set_flash($key, $message);
+    }
+}
 
+// --- SECURITY & USER FUNCTIONS ---
 if (!function_exists('safe_output')) {
     function safe_output($text) {
         return htmlspecialchars($text ?? '', ENT_QUOTES, 'UTF-8');
@@ -56,36 +58,13 @@ if (!function_exists('current_user')) {
     }
 }
 
-// --- AUTHENTICATION CHECKS (Restored) ---
-
 if (!function_exists('require_role')) {
     function require_role($allowed_roles) {
-        if (!is_array($allowed_roles)) {
-            $allowed_roles = [$allowed_roles];
-        }
-        
+        if (!is_array($allowed_roles)) $allowed_roles = [$allowed_roles];
         $user = current_user();
-        
-        // Check if user is logged in AND has the correct role
         if (!$user || !in_array($user['role'], $allowed_roles)) {
-            set_flash('error', 'You must log in to access this page.');
-            
-            // Redirect to login (Smart redirect will handle the path)
+            flash('error', 'Access denied.');
             redirect('/auth/login.php');
         }
     }
 }
-
-// --- DATABASE LOGGING ---
-
-if (!function_exists('log_action')) {
-    function log_action($pdo, $user_id, $action) {
-        try {
-            $stmt = $pdo->prepare("INSERT INTO logs (user_id, action, created_at) VALUES (?, ?, NOW())");
-            $stmt->execute([$user_id, $action]);
-        } catch (Exception $e) {
-            // Silently fail if logs table doesn't exist so the app doesn't crash
-        }
-    }
-}
-?>

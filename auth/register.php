@@ -4,13 +4,35 @@ require_once __DIR__ . '/../config/bootstrap.php';
 $error = get_flash('error');
 $success = get_flash('success');
 
+// 1. Generate Math Captcha numbers if they don't exist in the session
+// We do this so the numbers persist if the user makes a mistake elsewhere
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    $_SESSION['captcha_n1'] = rand(1, 10);
+    $_SESSION['captcha_n2'] = rand(1, 10);
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $name = trim($_POST['name'] ?? '');
     $email = trim($_POST['email'] ?? '');
     $password = $_POST['password'] ?? '';
-    $role = $_POST['role'] ?? 'staff';
+    $role = $_POST['role'] ?? 'customer';
+    $admin_pin = $_POST['admin_pin'] ?? '';
+    $captcha_answer = (int)($_POST['captcha_answer'] ?? 0);
 
-    if (!in_array($role, ['admin', 'staff'], true)) {
+    // 2. Verify Math Captcha
+    $expected_answer = $_SESSION['captcha_n1'] + $_SESSION['captcha_n2'];
+    if ($captcha_answer !== $expected_answer) {
+        flash('error', 'Incorrect captcha answer. Please try again.');
+        redirect('register.php');
+    }
+
+    // 3. Verify Admin PIN (if role is admin)
+    if ($role === 'admin' && $admin_pin !== '1028') {
+        flash('error', 'Invalid Administrator PIN.');
+        redirect('register.php');
+    }
+
+    if (!in_array($role, ['admin', 'customer'], true)) {
         flash('error', 'Invalid role selected.');
         redirect('register.php');
     }
@@ -25,8 +47,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $hash = password_hash($password, PASSWORD_DEFAULT);
     $pdo->prepare("INSERT INTO users (name, email, password, role) VALUES (?, ?, ?, ?)")
         ->execute([$name, $email, $hash, $role]);
+    
     $userId = (int)$pdo->lastInsertId();
     log_action($pdo, $userId, "registered as {$role}");
+
+    // Clear captcha session after success
+    unset($_SESSION['captcha_n1'], $_SESSION['captcha_n2']);
+
     flash('success', 'Account created, you can now login.');
     redirect('login.php');
 }
@@ -97,10 +124,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 <div>
                     <label class="block text-sm font-semibold text-gray-700 uppercase tracking-wider mb-1">I am a:</label>
-                    <select name="role" class="w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-amber-500 outline-none bg-white">
-                        <option value="staff">Customer</option>
+                    <select name="role" id="roleSelect" class="w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-amber-500 outline-none bg-white">
+                        <option value="customer">Customer</option>
                         <option value="admin">Administrator</option>
                     </select>
+                </div>
+
+                <div id="adminPinContainer" class="hidden">
+                    <label class="block text-sm font-semibold text-red-600 uppercase tracking-wider mb-1">Administrator PIN</label>
+                    <input type="password" name="admin_pin" placeholder="Enter Admin Security PIN"
+                           class="w-full px-4 py-3 border-2 border-red-100 rounded-xl focus:ring-2 focus:ring-red-500 outline-none transition-all">
+                </div>
+
+                <div class="bg-gray-50 p-4 rounded-xl border border-gray-100">
+                    <label class="block text-sm font-semibold text-gray-700 uppercase tracking-wider mb-2">Security Check</label>
+                    <div class="flex items-center space-x-4">
+                        <span class="text-lg font-bold text-amber-700">
+                            <?php echo $_SESSION['captcha_n1']; ?> + <?php echo $_SESSION['captcha_n2']; ?> =
+                        </span>
+                        <input type="number" name="captcha_answer" required placeholder="?"
+                               class="w-20 px-3 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-amber-500 outline-none">
+                    </div>
                 </div>
 
                 <button type="submit" class="w-full bg-gray-900 hover:bg-black text-white font-bold py-4 rounded-xl shadow-lg transform transition active:scale-[0.98] mt-4">
@@ -119,6 +163,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         </div>
     </div>
 </div>
+
+<script>
+    // Logic to show/hide Admin PIN based on selection
+    const roleSelect = document.getElementById('roleSelect');
+    const adminPinContainer = document.getElementById('adminPinContainer');
+
+    roleSelect.addEventListener('change', function() {
+        if (this.value === 'admin') {
+            adminPinContainer.classList.remove('hidden');
+        } else {
+            adminPinContainer.classList.add('hidden');
+        }
+    });
+</script>
 
 </body>
 </html>
